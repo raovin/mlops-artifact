@@ -3,6 +3,7 @@ import unittest
 from unittest.mock import patch
 
 from mlops_readiness.agent_eval import (
+    DATA,
     DEFAULT_BASELINE,
     DEFAULT_CASES,
     load_cases,
@@ -89,6 +90,37 @@ class AgentEvalTests(unittest.TestCase):
         self.assertFalse(report["results"][0]["checks"]["tools"])
         self.assertTrue(report["results"][0]["checks"]["arguments"])
         self.assertIn("unknown tool", render_html(report))
+
+    def test_recovery_retries_once_and_stops_on_bad_data(self):
+        cases = DATA / "agent_resilience.jsonl"
+        report = run_benchmark(cases, "standard")
+        self.assertEqual(report, run_benchmark(cases, "standard"))
+        results = {r["id"]: r for r in report["results"]}
+        self.assertTrue(all(r["passed"] for r in results.values()))
+        self.assertEqual(results["status-recovery"]["answer"], "degraded")
+        self.assertEqual(results["status-recovery"]["latency_ms"], 195)
+        exhausted = results["rollback-retry-limit"]
+        self.assertEqual([c.get("error") for c in exhausted["calls"]], [None, "timeout", "timeout"])
+        self.assertEqual(exhausted["answer"], "unavailable")
+        self.assertEqual(len(results["bad-team-response"]["calls"]), 2)
+        self.assertEqual(results["bad-contact-response"]["answer"], "unavailable")
+
+    def test_bad_initial_lookup_stops_before_a_dependent_call(self):
+        case = next(c for c in load_cases(DATA / "agent_resilience.jsonl") if c["id"] == "bad-release-response")
+        run = run_agent(case["input"], "standard", case["faults"])
+        self.assertEqual(len(run["calls"]), 1)
+        self.assertEqual(run["calls"][0]["error"], "malformed response")
+        self.assertEqual(run["answer"], "unavailable")
+        self.assertTrue(score_case(case, run)["passed"])
+
+    def test_unexpected_error_fails_even_with_matching_calls_and_answer(self):
+        case = load_cases(DEFAULT_CASES)[0]
+        run = run_agent(case["input"], "standard")
+        run["calls"][-1].update(error="timeout", result=None)
+        result = score_case(case, run)
+        self.assertFalse(result["checks"]["outcomes"])
+        self.assertTrue(result["checks"]["answer"])
+        self.assertEqual(summarize([result])["accuracy"], 0)
 
     def test_each_case_budget_is_a_hard_limit_even_with_equal_aggregate_metrics(self):
         case = load_cases(DEFAULT_CASES)[0]

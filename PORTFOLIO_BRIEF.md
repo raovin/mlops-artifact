@@ -1,43 +1,45 @@
-# Portfolio Brief: Deterministic MLOps Readiness Gate
+# When the right answer should still block a release
 
-## What this proves
+A release assistant has to find the on-call engineer for checkout. It answers **Mira**, which is correct. The trace shows that it looked up release health, passed `healthy` as a team name, then fell back to the payments team. That fallback happened to work for checkout. For catalog, the same mistake returned Mira instead of Nia.
 
-This artifact shows how QA automation practices transfer directly into MLOps:
+I built a small Python gate to catch that failure in CI. The assistant sees the request and local tool responses. The evaluator separately checks the sequence of calls, their arguments, expected errors and the final answer. It also checks each case's token and cost budgets.
 
-- acceptance criteria become versioned eval cases
-- model/API responses are exercised through a provider boundary
-- deterministic assertions convert qualitative behavior into release evidence
-- structured JSON checks validate machine-readable response contracts
-- pass-rate thresholds produce CI-friendly exit codes
-- JSON reports preserve audit/debug context for reviewers and pipelines
+## What the gate caught
 
-## Why it is intentionally small
+I ran both candidates against the [same six requests](data/agent_cases.jsonl) and a [fixed reference](data/agent_baseline.json). The broken candidate got five answers right. Checking the calls exposed a second failure.
 
-The goal is not to claim model quality from five toy examples. The goal is to show the operational shape of an evaluation gate that can run anywhere without credentials, hosted infrastructure, remote services, or large model downloads.
+| Measure | Standard | Broken | Change |
+| --- | ---: | ---: | ---: |
+| Correct final answers | 6 of 6 | 5 of 6 | 1 fewer |
+| Correct workflows | 6 of 6 | 4 of 6 | −33.33 percentage points |
+| p95 tool latency | 110 ms | 185 ms | +75 ms |
+| Total cost | 326 µUSD | 364 µUSD | +38 µUSD |
+| Cases over budget | 0 | 2 | +2 |
+| Process exit | 0 | 1 | Release blocked |
 
-A real deployment would keep this skeleton and replace or extend:
+All inputs are synthetic. Each tool has a fixed duration. The simulator prices tokens in millionths of a US dollar. With six cases, the nearest-rank p95 is the slowest case. This small suite demonstrates a release decision. It cannot estimate production latency or model quality.
 
-1. provider adapter: local model, OpenAI-compatible endpoint, or internal inference service
-2. eval data: larger representative case set with risk tags
-3. metrics: schema checks, latency budgets, regression comparison, safety checks
-4. reporting: trend storage, dashboards, or CI artifacts
+![The regression report shows both failed on-call lookups. The first returns the expected answer despite using the wrong tool.](docs/images/agent-blocked.png)
 
-## Reviewer commands
+## Engineering decisions
 
-```bash
-make test
-make eval
-make eval-fail
-make verify
-```
+**Make the comparison repeatable.** The default gate allows no regression in workflow accuracy, p95 latency or total cost. Each limit can be adjusted independently. Token and cost caps apply per request so a cheap run cannot conceal a single expensive failure.
 
-Expected behavior:
+**Test recovery separately.** Five [fault scenarios](data/agent_resilience.jsonl) use their own baseline. A timeout allows one retry. A second timeout or a malformed response stops the lookup with `unavailable`. All five cases passed. In the example below, the first status lookup timed out and the second returned `degraded`.
 
-- `make test` passes the unit test suite
-- `make eval` exits 0 and writes `reports/readiness-report.json`
-- `make eval-fail` confirms the weak baseline is blocked with exit 1
-- `make verify` runs the complete offline reviewer path
+![The recovery report shows a 120 ms timeout followed by a successful 45 ms retry.](docs/images/agent-recovery.png)
 
-## Interview narrative
+**Keep the evidence inspectable.** Every gate writes an HTML report and the JSON behind it. The [replay reader](src/mlops_readiness/agent_replay.py) can score a recorded workflow without contacting any tool. It matches requests by ID and prompt, sums the recorded tool durations and recomputes the verdict using the current expectations. Token counts and cost come from the recording.
 
-"I built this as a QA-to-MLOps bridge. Instead of treating model behavior as subjective, the harness makes it testable: eval cases are versioned, providers are swappable, assertions include text and structured JSON contracts, thresholds gate deployment, and every run emits JSON evidence. The included provider is intentionally local and dependency-free so the artifact is reproducible in CI and safe to review without secrets."
+## Reproduce the decision
+
+Run `make verify` from the repository root with Python 3.11 or later. No API keys, package installation or network connection are required. The original model-output harness also checks five text and structured JSON cases.
+
+| Command | What to inspect |
+| --- | --- |
+| `make agent-eval` | [Passing report](docs/images/agent-pass.png) with all six workflows within budget |
+| `make agent-eval-fail` | [Blocked report](docs/images/agent-blocked.png) with both failed traces expanded. The target verifies the gate returned 1. |
+| `make agent-resilience` | [Recovery report](docs/images/agent-recovery.png) with the retry and safe failure paths |
+| `make agent-replay` | A fresh scoring of the standard run, saved separately in `reports/agent-replay.html` |
+
+See the [CLI and recording format](README.md#replay-a-recorded-workflow) to evaluate another trace.

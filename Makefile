@@ -1,4 +1,4 @@
-.PHONY: help test eval eval-config eval-fail agent-eval agent-eval-fail verify clean-reports
+.PHONY: help test eval eval-config eval-fail agent-eval agent-eval-fail agent-resilience agent-replay verify clean-reports
 
 PYTHON ?= python3
 PYTHONPATH := src
@@ -13,6 +13,8 @@ help:
 	@printf "  make eval-fail   Demonstrate a blocked deployment gate with weak baseline\n"
 	@printf "  make agent-eval  Compare the release assistant with its saved baseline\n"
 	@printf "  make agent-eval-fail  Demonstrate a blocked agent gate\n"
+	@printf "  make agent-resilience  Check timeouts, retry limits and malformed responses\n"
+	@printf "  make agent-replay  Re-score the standard run from its JSON trace\n"
 	@printf "  make verify      Run tests, passing evals and both blocked-gate demos\n"
 
 test:
@@ -51,7 +53,15 @@ agent-eval-fail:
 	@$(PYTHON) -c 'import json, sys; sys.exit(json.load(sys.stdin)["gate"]["passed"] is not False)' < reports/agent-eval-fail.json
 	@printf "Expected blocked agent gate observed: exit 1.\n"
 
-verify: agent-eval test eval eval-config eval-fail agent-eval-fail
+agent-resilience:
+	PYTHONPATH=$(PYTHONPATH) $(PYTHON) -m mlops_readiness.agent_eval \
+		--cases data/agent_resilience.jsonl --baseline data/agent_resilience_baseline.json \
+		--output reports/agent-resilience.json
+
+agent-replay: agent-eval
+	PYTHONPATH=$(PYTHONPATH) $(PYTHON) -m mlops_readiness.agent_eval --replay reports/agent-eval.json
+
+verify: agent-eval agent-resilience agent-replay test eval eval-config eval-fail agent-eval-fail
 
 clean-reports:
 	@printf "Dry run only: reports are retained. Remove manually if needed.\n"

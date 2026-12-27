@@ -96,7 +96,10 @@ def _case(result: dict, slowest: int) -> str:
         f"<li><code>{escape(format_call(step))}</code> → {escape(step.get('error', step['result']))}"
         f" <small>({step['latency_ms']} ms)</small></li>" for step in result["calls"]
     )
-    expected = " → ".join(escape(format_call(step)) for step in result["expected_calls"])
+    expected = " → ".join(
+        escape(format_call(step)) + (f" [{escape(step['error'])}]" if "error" in step else "")
+        for step in result["expected_calls"]
+    )
     width = 100 * result["latency_ms"] / slowest
     return f"""<details{'' if result['passed'] else ' open'}>
 <summary class="grid"><span><b>{escape(result['id'])}</b></span>
@@ -115,6 +118,7 @@ def render_html(report: dict) -> str:
     passed = sum(result["passed"] for result in results)
     slowest = max(1, max(result["latency_ms"] for result in results))
     summary = report["summary"]
+    source = "Latency and costs come from the recording." if report["candidate"] == "replay" else "Latency and costs are simulated."
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -125,13 +129,13 @@ def render_html(report: dict) -> str:
 <div class="scroll"><table aria-label="Regression checks">
 <thead><tr><th>Metric</th><th>Baseline</th><th>Candidate</th><th>Delta</th><th>Limit</th><th>Result</th></tr></thead>
 <tbody>{_metrics(report)}</tbody></table></div>
-<p>Accuracy covers tools, arguments and answers. The delta uses percentage points (pp).
+<p>Accuracy covers tools, arguments, expected errors and answers. The delta uses percentage points (pp).
 Final answers alone scored {summary['answer_accuracy']:.2%}.</p>
 <h2>Case results <small>{passed} of {len(results)} passed</small></h2>
 <div class="grid labels"><span>Request</span><span>Latency</span><span>Tokens / max</span>
 <span>Cost / max</span><span>Result</span></div>
 {''.join(_case(result, slowest) for result in results)}
-<p>Latency and costs are simulated. The run used {summary['tokens']} tokens.
+<p>{source} The run used {summary['tokens']} tokens.
 Costs are in millionths of a US dollar (µUSD). Exceeding any case budget blocks the gate.</p>
 </main></body></html>
 """

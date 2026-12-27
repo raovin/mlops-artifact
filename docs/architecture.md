@@ -23,7 +23,11 @@ JSONL eval cases
 
 ## Agent regression gate
 
-`agent_workflow.py` receives only a request and runs local tools. Each lookup returns the input for the next step. `agent_eval.py` compares the recorded calls and answer with `data/agent_cases.jsonl`, checks each case's budgets and compares aggregate accuracy, p95 latency and cost with `data/agent_baseline.json`. The CLI writes JSON and uses `agent_report.py` to render the same results as standalone HTML before returning the gate status.
+`agent_workflow.py` runs local tools using the request and optional simulated faults. Each lookup supplies the input for the next step. The recovery suite injects timeouts and malformed responses and has a separate baseline. A timeout permits one retry. A malformed response stops the workflow.
+
+With `--replay`, `agent_replay.py` replaces tool execution. It matches case IDs and prompts, sums recorded call durations and takes token and cost figures from the recording. The scorer always uses the selected suite's expected behavior and budgets.
+
+`agent_eval.py` checks tool order, arguments, error outcomes and the final answer. It compares workflow accuracy, p95 latency and cost against the selected baseline. The CLI writes JSON and uses `agent_report.py` to render the same results as standalone HTML before returning the gate status.
 
 ## Supported Checks
 

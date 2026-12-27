@@ -27,6 +27,8 @@ Expected result:
 - config-driven eval exits `0`
 - weak `echo` baseline is blocked, and `make eval-fail` confirms the expected exit `1`
 - the release assistant matches its baseline, and `make agent-eval-fail` confirms that the broken route exits `1`
+- `make agent-resilience` verifies one retry after a timeout and safe termination on invalid tool data
+- `make agent-replay` scores the standard recording again with the same metrics
 
 ## Evidence To Inspect
 

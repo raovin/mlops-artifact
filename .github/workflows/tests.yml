@@ -22,5 +22,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: agent-eval-report
-          path: reports/agent-eval.html
+          path: |
+            reports/agent-eval.html
+            reports/agent-resilience.html
+            reports/agent-replay.html
           if-no-files-found: error

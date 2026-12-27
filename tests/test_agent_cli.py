@@ -67,6 +67,25 @@ class AgentCliTests(unittest.TestCase):
             )
             self.assertEqual(result.returncode, 2, result.stderr)
 
+    def test_replay_rescores_calls_and_preserves_input(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            recording = Path(tmp) / "recording.json"
+            output = Path(tmp) / "replay.json"
+            self.assertEqual(self.run_cli("--output", recording).returncode, 0)
+            trace = json.loads(recording.read_bytes())
+            trace["results"][0]["calls"][0]["latency_ms"] += 100
+            recording.write_text(json.dumps(trace), encoding="utf-8")
+            original = recording.read_bytes()
+            result = self.run_cli("--replay", recording, "--output", output)
+            self.assertEqual(result.returncode, 1, result.stderr)
+            replay = json.loads(output.read_bytes())
+            self.assertEqual(replay["candidate"], "replay")
+            self.assertEqual(replay["gate"]["failed_metrics"], ["p95_latency_ms"])
+            self.assertEqual(replay["summary"]["p95_latency_ms"], 175)
+            self.assertIn("from the recording", output.with_suffix(".html").read_text())
+            self.assertEqual(self.run_cli("--replay", recording, "--output", recording).returncode, 2)
+            self.assertEqual(recording.read_bytes(), original)
+
     def test_linked_reports_cannot_overwrite_each_other_or_the_baseline(self):
         with tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp) / "report.json"
