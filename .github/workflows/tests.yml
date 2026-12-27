@@ -11,9 +11,19 @@ jobs:
   unit-tests:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
       - name: Run offline verification
         run: make verify PYTHON=python
+      - name: Upload agent evaluation report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: agent-eval-report
+          path: |
+            reports/agent-eval.html
+            reports/agent-resilience.html
+            reports/agent-replay.html
+          if-no-files-found: error

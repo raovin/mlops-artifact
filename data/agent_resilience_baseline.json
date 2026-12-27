@@ -1,0 +1,18 @@
+{
+  "candidate": "standard",
+  "summary": {
+    "case_ids": [
+      "bad-contact-response",
+      "bad-release-response",
+      "bad-team-response",
+      "rollback-retry-limit",
+      "status-recovery"
+    ],
+    "accuracy": 1.0,
+    "answer_accuracy": 1.0,
+    "p95_latency_ms": 270,
+    "tokens": 125,
+    "cost_microusd": 279,
+    "over_budget": []
+  }
+}

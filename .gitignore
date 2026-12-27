@@ -4,6 +4,14 @@ __pycache__/
 .venv/
 .env
 reports/*.tmp.json
+reports/agent-eval.json
+reports/agent-eval.html
+reports/agent-eval-fail.json
+reports/agent-eval-fail.html
+reports/agent-resilience.json
+reports/agent-resilience.html
+reports/agent-replay.json
+reports/agent-replay.html
 
 # OS / editor
 .DS_Store
