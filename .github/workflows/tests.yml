@@ -17,3 +17,10 @@ jobs:
           python-version: "3.11"
       - name: Run offline verification
         run: make verify PYTHON=python
+      - name: Upload agent evaluation report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-eval-report
+          path: reports/agent-eval.html
+          if-no-files-found: error

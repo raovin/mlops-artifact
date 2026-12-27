@@ -29,10 +29,41 @@ A personal showcase project that maps QA automation patterns onto ML and data-sy
 **Run it.**
 
 ```bash
-make verify   # unit tests, passing gate, config-driven gate, blocked weak-baseline demo
+make verify   # unit tests, readiness and agent gates, both blocked-gate demos
 ```
 
-CI ([`.github/workflows/tests.yml`](.github/workflows/tests.yml)) runs the same `make verify` on every push and pull request.
+CI ([`.github/workflows/tests.yml`](.github/workflows/tests.yml)) runs the same `make verify` on every push and pull request. It uploads the primary HTML report as `agent-eval-report` even when the gate blocks the candidate.
+
+## Agent Eval & Regression Gate
+
+Run from the repository root with Python 3.11 or later. These targets use only the standard library.
+
+```bash
+make agent-eval       # writes reports/agent-eval.json and reports/agent-eval.html
+make agent-eval-fail  # verifies exit 1 and writes separate agent-eval-fail reports
+```
+
+The [six cases](data/agent_cases.jsonl) ask a local release assistant for status, rollback targets and on-call contacts. The assistant looks up the latest release, then uses that result in the next tool call. The broken candidate mistakes a release status for a team name and retries with a default team. Open the HTML report to inspect the calls and see why even a correct final answer can fail.
+
+The gate compares a run with the [saved baseline](data/agent_baseline.json) for the same case IDs. The default allows **zero regression** on each metric.
+
+| Metric | How it is scored | Optional tolerance |
+| --- | --- | --- |
+| Workflow accuracy | Fraction with the correct tool sequence, valid matching arguments and exact answer | `--max-accuracy-drop-pp` in percentage points |
+| p95 latency | Nearest-rank p95 of summed simulated tool durations per case | `--max-latency-increase-pct` in percent |
+| Total cost | Sum of all case costs in millionths of a US dollar (µUSD) | `--max-cost-increase-pct` in percent |
+
+Each case also has hard token and cost limits. The simulator counts words and punctuation in prompts, calls, tool responses and answers. It charges 1 µUSD per input token and 3 µUSD per output token. All timings and prices are synthetic.
+
+To run a candidate directly, use the following command. The CLI exits `0` on pass, `1` on regression or budget breach, and `2` for invalid inputs. Both pass and fail runs write JSON and a sibling HTML file.
+
+```bash
+PYTHONPATH=src python3 -m mlops_readiness.agent_eval \
+  --candidate regressed --baseline data/agent_baseline.json \
+  --output reports/agent-eval-fail.json
+```
+
+Use `--cases` for another JSONL suite. A reviewed JSON run can serve as the next `--baseline`. Keep it separate from the output path so CI always compares against a fixed reference.
 
 ## Why this is useful
 
@@ -50,16 +81,21 @@ This project demonstrates how QA automation skills map directly to MLOps work:
 mlops-artifact/
 ├── .github/workflows/tests.yml       # CI example: offline verification
 ├── config/readiness.example.json     # repeatable eval run config
+├── data/agent_cases.jsonl            # release assistant requests, expected calls and budgets
+├── data/agent_baseline.json          # saved reference metrics
 ├── data/sample_cases.jsonl           # deterministic eval fixtures
 ├── docs/architecture.md              # concise architecture notes
 ├── docs/reviewer-checklist.md        # portfolio/reviewer checklist
 ├── reports/                          # generated and review reports
 ├── src/mlops_readiness/
+│   ├── agent_workflow.py             # local release assistant and simulated tools
+│   ├── agent_eval.py                 # workflow scoring, regression gate and CLI
+│   ├── agent_report.py               # standalone HTML rendering
 │   ├── cases.py                      # JSONL eval case loading/validation
 │   ├── metrics.py                    # assertions, summaries, readiness gate
 │   ├── providers.py                  # local deterministic providers
 │   └── runner.py                     # CLI runner
-├── tests/test_eval_harness.py        # CI-ready unit tests
+├── tests/                            # readiness, agent gate and CLI tests
 ├── Makefile
 ├── PORTFOLIO_BRIEF.md
 └── pyproject.toml
@@ -95,6 +131,7 @@ Expected behavior:
 - `rule-based` provider passes the readiness gate
 - config-driven eval works
 - weak `echo` provider is blocked with exit `1` in the intentional failure demo
+- the standard agent passes and the regressed agent is blocked with exit `1`
 
 ## Direct CLI usage
 
@@ -138,6 +175,5 @@ PYTHONPATH=src python -m unittest discover -s tests -v
 
 - Add a screenshot/table comparing the passing provider with the blocked provider.
 - Add a small local FastAPI inference endpoint and evaluate it through the same provider boundary.
-- Add regression comparison against the previous JSON report to catch quality drift.
 - Expand cases by risk area: support, privacy, JSON contracts, safety, and edge cases.
 - Publish `PORTFOLIO_BRIEF.md` with the repo link and a short demo GIF.

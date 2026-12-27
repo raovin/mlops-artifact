@@ -1,0 +1,19 @@
+{
+  "candidate": "standard",
+  "summary": {
+    "case_ids": [
+      "catalog-on-call",
+      "catalog-rollback",
+      "checkout-on-call",
+      "checkout-status",
+      "search-rollback",
+      "search-status"
+    ],
+    "accuracy": 1.0,
+    "answer_accuracy": 1.0,
+    "p95_latency_ms": 110,
+    "tokens": 146,
+    "cost_microusd": 326,
+    "over_budget": []
+  }
+}

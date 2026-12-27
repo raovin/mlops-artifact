@@ -21,6 +21,10 @@ JSONL eval cases
 - `src/mlops_readiness/runner.py` owns CLI parsing, config loading, report rendering, and process exit status.
 - `reports/readiness-report.json` is the machine-readable evidence artifact a pipeline can archive.
 
+## Agent regression gate
+
+`agent_workflow.py` receives only a request and runs local tools. Each lookup returns the input for the next step. `agent_eval.py` compares the recorded calls and answer with `data/agent_cases.jsonl`, checks each case's budgets and compares aggregate accuracy, p95 latency and cost with `data/agent_baseline.json`. The CLI writes JSON and uses `agent_report.py` to render the same results as standalone HTML before returning the gate status.
+
 ## Supported Checks
 
 - `contains`: every listed string must appear in the output, case-insensitive.
@@ -40,6 +44,5 @@ Useful next checks for a production version:
 
 - JSON schema validation for structured responses.
 - Latency budgets and timeout handling.
-- Regression comparison against a previous report.
 - Risk-tier thresholds by tag, for example stricter gates for safety or incident cases.
 - Redacted report mode for sensitive inputs and outputs.
